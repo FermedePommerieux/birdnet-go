@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
+import { navigation } from '$lib/stores/navigation.svelte';
+import { setBasePath, resetBasePath } from '$lib/utils/urlHelpers';
 import { get } from 'svelte/store';
 import { settingsStore, type OutputSettings, type SettingsFormData } from '$lib/stores/settings';
 
@@ -70,7 +73,9 @@ describe('MainSettingsPage database settings', () => {
     expect(
       screen.getByRole('combobox', { name: 'settings.main.sections.database.type.label' })
     ).toHaveTextContent('PostgreSQL');
-    expect(document.getElementById('postgresql-host')).toHaveValue('pg.example');
+    await waitFor(() =>
+      expect(document.getElementById('postgresql-host')).toHaveValue('pg.example')
+    );
     expect(document.getElementById('postgresql-ssl-root-cert')).toHaveValue('/certs/ca.pem');
 
     await fireEvent.change(
@@ -131,5 +136,54 @@ describe('MainSettingsPage database settings', () => {
       expect(changed?.mysql.enabled).toBe(false);
       expect(changed?.postgresql?.host).toBe('pg.example');
     });
+  });
+});
+
+const DATABASE_TAB_URL = '/ui/settings/main?tab=database';
+const STATS_MOVED_LINK_KEY = 'settings.main.sections.database.statsMoved.link';
+const DATABASE_STATS_ENDPOINT = '/api/v2/system/database/stats';
+
+describe('MainSettingsPage Database tab', () => {
+  const originalLocation = window.location;
+
+  beforeEach(() => {
+    // Shared test setup stubs window.location; tab selection and the in-app
+    // link need JSDOM's history-aware location.
+    Object.defineProperty(window, 'location', { value: document.location, configurable: true });
+    setOutput(output);
+    vi.mocked(globalThis.fetch).mockClear();
+  });
+
+  afterEach(() => {
+    cleanup();
+    Object.defineProperty(window, 'location', { value: originalLocation, configurable: true });
+    resetBasePath();
+  });
+
+  it('links the note to System > Database through in-app navigation', async () => {
+    setBasePath('/proxy');
+    navigation.redirect(DATABASE_TAB_URL);
+    const user = userEvent.setup();
+    render(MainSettingsPage);
+
+    const link = screen.getByRole('link', { name: STATS_MOVED_LINK_KEY });
+    expect(link).toHaveAttribute('href', '/proxy/ui/system/database');
+
+    await user.click(link);
+    expect(navigation.currentPath).toBe('/ui/system/database');
+  });
+
+  it('does not request database statistics when the Database tab opens', () => {
+    navigation.redirect(DATABASE_TAB_URL);
+    render(MainSettingsPage);
+
+    expect(document.getElementById('settings-tab-database')).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    const statsCalls = vi
+      .mocked(globalThis.fetch)
+      .mock.calls.filter(call => String(call[0]).includes(DATABASE_STATS_ENDPOINT));
+    expect(statsCalls).toHaveLength(0);
   });
 });

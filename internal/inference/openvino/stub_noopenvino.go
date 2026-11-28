@@ -3,7 +3,7 @@
 package openvino
 
 // This file is built when the "openvino" tag is absent. Every entry point
-// reports ErrOpenVINOUnavailable so the classifier falls back to ORT and no
+// reports ErrOpenVINOUnavailable so the classifier layer decides what happens next and no
 // libopenvino_c symbol is referenced.
 
 // Supported reports whether the OpenVINO backend is compiled into this build.
@@ -18,6 +18,11 @@ func NewClassifier(_ string, _ Options) (Classifier, error) {
 // AvailableDevices always fails without the openvino build tag.
 func AvailableDevices() ([]string, error) {
 	return nil, ErrOpenVINOUnavailable
+}
+
+// DeviceProperty always fails without the openvino build tag.
+func DeviceProperty(_, _ string) (string, error) {
+	return "", ErrOpenVINOUnavailable
 }
 
 // InitOV always fails without the openvino build tag.
