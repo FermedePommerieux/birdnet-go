@@ -142,6 +142,8 @@ See the [hardware recommendations](doc/wiki/hardware.md) and [security guide](do
 
 ## Documentation
 
+Browse the [fork wiki](https://github.com/FermedePommerieux/birdnet-go/wiki) or go directly to the [PostgreSQL setup and testing guide](https://github.com/FermedePommerieux/birdnet-go/wiki/postgresql).
+
 - [FAQ](doc/wiki/faq.md) - common questions, issues, and workarounds
 - [User guide](doc/wiki/guide.md)
 - [Installation](doc/wiki/installation.md)
