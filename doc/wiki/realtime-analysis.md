@@ -2,7 +2,7 @@ Real-time analysis requires an audio capture device from which audio is ingested
 
 Real-time analysis is conducted by loading PCM audio into a memory buffer. This buffer is then accessed every 1.5 seconds by a dedicated thread, which continues until there are 3 seconds of unprocessed audio accumulated. These 3-second audio segments are subsequently fed into the BirdNET model for analysis. This process repeats continuously until the application is terminated.
 
-Results of real-time analysis can be saved to a log file and to SQLite or MySQL/MariaDB databases. The log file format is suitable for use as a chat log overlay in [Open Broadcaster Software](https://obsproject.com/fi) for wildlife streams and similar applications. The database format is suitable for a BirdNET-Pi-like interface, allowing for the visualization of bird observations.
+Results of real-time analysis can be saved to a log file and to SQLite (the default), MySQL/MariaDB, or [PostgreSQL](postgresql.md) in the Ferme de Pommerieux fork. The log file format is suitable for use as a chat log overlay in [Open Broadcaster Software](https://obsproject.com/fi) for wildlife streams and similar applications. The database format is suitable for a BirdNET-Pi-like interface, allowing for the visualization of bird observations.
 
 ## Setting up audio device
 
@@ -116,6 +116,8 @@ output:
     database: birdnet
     host: localhost
     port: 3306
+  postgresql:
+    enabled: false
 ```
 
 Enabling the SQLite option (**sqlite enabled: true**) allows real-time detection results to be stored in a SQLite database. The (**sqlite path**) setting determines the location of the SQLite database. By default, the location is birdnet.db in the directory where BirdNET-Go is executed.
@@ -123,6 +125,8 @@ Enabling the SQLite option (**sqlite enabled: true**) allows real-time detection
 Enabling the MySQL option (**mysql enabled: true**) allows real-time detection results to be stored in a MySQL or MariaDB database. Please note that if both SQLite and MySQL are set to enabled, only the SQLite output will be used.
 
 MySQL and MariaDB are supported only in the LTS releases BirdNET-Go is tested with: MySQL 8.4 and 9.7, and MariaDB 10.11, 11.4, 11.8 or 12.3. MySQL Innovation releases and older releases such as MySQL 5.7, MySQL 8.0 and MariaDB 10.6 are not supported. See the [User Guide](guide.md) for details on creating the database.
+
+The fork can store real-time detections in PostgreSQL 17 or 18 with UTF8 database and client encodings. PostgreSQL uses the v2 storage schema. Follow the [PostgreSQL guide](postgresql.md) to configure the connection and select PostgreSQL as the backend. Switching backends does not move existing detections.
 
 ## BirdWeather support
 

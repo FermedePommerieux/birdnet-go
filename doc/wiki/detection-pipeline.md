@@ -4,6 +4,8 @@ This document explains how audio flows through BirdNET-Go's multi-model detectio
 
 ## Pipeline Overview
 
+Detections are stored in the configured backend: SQLite (the default), MySQL/MariaDB, or [PostgreSQL 17 or 18](postgresql.md) with v2 storage and UTF8 in this fork.
+
 ```mermaid
 flowchart TB
     subgraph Capture["Audio Capture"]
@@ -39,7 +41,7 @@ flowchart TB
     end
 
     subgraph Actions["Action Dispatch"]
-        DB[(Database\nSQLite / MySQL)]
+        DB[(Database\nSQLite / MySQL or MariaDB / PostgreSQL)]
         SA[Save Audio Clip]
         SSE[SSE Broadcast\nWeb UI live feed]
         MQTT[MQTT Publish\nHome Assistant]
@@ -294,7 +296,7 @@ flowchart LR
     GA --> COMP[CompositeAction\nsequential, per-step timeout]
     GA --> SAA[SaveAudioAction\nseparate from composite]
 
-    COMP --> DBA[DatabaseAction\nSave to SQLite/MySQL]
+    COMP --> DBA[DatabaseAction\nSave to configured database]
     COMP --> SSEA[SSE Broadcast\nLive web feed]
     COMP -->|enqueues after save| MQTTA[MQTT Publish job\nretried by the queue]
 
@@ -370,7 +372,7 @@ flowchart TB
     end
 
     subgraph Actions["Action Dispatch"]
-        DBA["Database\nSQLite / MySQL"]
+        DBA["Database\nSQLite / MySQL or MariaDB / PostgreSQL"]
         SAA["Save Audio\nfrom CaptureBuffer"]
         SSEA["SSE Broadcast\nWeb UI live feed"]
         MQTTA["MQTT Publish\nHome Assistant"]
