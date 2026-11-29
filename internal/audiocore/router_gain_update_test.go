@@ -3,6 +3,7 @@ package audiocore
 import (
 	"bytes"
 	"math"
+	"runtime"
 	"slices"
 	"sync"
 	"testing"
@@ -33,7 +34,9 @@ const (
 	// gainUpdateWaitTimeout bounds each wait for a delivered frame.
 	gainUpdateWaitTimeout = 5 * time.Second
 
-	// gainUpdateFlips is how many times the concurrent test flips the gain.
+	// gainUpdateFlips is the minimum number of times the concurrent test flips the
+	// gain; it keeps flipping until the first frame is delivered, or until a flip
+	// fails or the test is aborted.
 	gainUpdateFlips = 1000
 
 	// gainUpdateFinalDB is set after the concurrent flips and differs from every
@@ -278,47 +281,42 @@ func TestRouter_UpdateGainConcurrentWithDispatch(t *testing.T) {
 	}
 
 	stop := make(chan struct{})
-	cancel := make(chan struct{})
-	updatesStarted := make(chan struct{})
-	firstFrameDelivered := make(chan struct{})
+	firstFrame := make(chan struct{})
+	abort := make(chan struct{})
 	flipErr := make(chan error, 1)
 	var wg sync.WaitGroup
-	defer func() {
-		close(cancel)
+	// A failed require in the main loop ends the test without reaching wg.Wait;
+	// the cleanup stops the goroutines before the router is closed.
+	t.Cleanup(func() {
+		close(abort)
 		wg.Wait()
-	}()
-	wg.Go(func() {
-		for i := range gainUpdateFlips {
-			if err := router.UpdateGain(gainUpdateSource, gains[i%len(gains)]); err != nil {
-				flipErr <- err
-				break
-			}
-			if i == 0 {
-				close(updatesStarted)
-			}
-			if i == gainUpdateFlips/2 {
-				select {
-				case <-firstFrameDelivered:
-				case <-cancel:
-					return
-				}
-			}
-		}
-		close(stop)
 	})
 	wg.Go(func() {
-		select {
-		case <-updatesStarted:
-		case <-stop:
-			return
-		case <-cancel:
-			return
+		defer close(stop)
+		// Flip the fixed count, then keep flipping until the main loop has seen a
+		// frame, so the flips cannot all finish before the first frame arrives.
+		// Dispatch keeps running alongside the flips either way.
+		for i := 0; ; i++ {
+			if i >= gainUpdateFlips {
+				select {
+				case <-firstFrame:
+					return
+				case <-abort:
+					return
+				default:
+					runtime.Gosched()
+				}
+			}
+			if err := router.UpdateGain(gainUpdateSource, gains[i%len(gains)]); err != nil {
+				flipErr <- err
+				return
+			}
 		}
+	})
+	wg.Go(func() {
 		for {
 			select {
 			case <-stop:
-				return
-			case <-cancel:
 				return
 			default:
 				router.Dispatch(gainUpdateFrame(input))
@@ -327,12 +325,13 @@ func TestRouter_UpdateGainConcurrentWithDispatch(t *testing.T) {
 	})
 
 	delivered := 0
-	timer := time.NewTimer(gainUpdateWaitTimeout)
-	defer timer.Stop()
 	for done := false; !done; {
 		select {
 		case f := <-consumer.frames:
 			delivered++
+			if delivered == 1 {
+				close(firstFrame)
+			}
 			matched := false
 			for _, ref := range refs {
 				if bytes.Equal(ref, f.Data) {
@@ -340,13 +339,10 @@ func TestRouter_UpdateGainConcurrentWithDispatch(t *testing.T) {
 					break
 				}
 			}
-			require.True(t, matched, "delivered frame %d equals none of the three gain references", delivered)
-			if delivered == 1 {
-				close(firstFrameDelivered)
-			}
+			assert.True(t, matched, "delivered frame %d equals none of the three gain references", delivered)
 		case <-stop:
 			done = true
-		case <-timer.C:
+		case <-time.After(gainUpdateWaitTimeout):
 			require.FailNow(t, "timed out waiting for frames")
 		}
 	}
