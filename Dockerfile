@@ -233,7 +233,12 @@ ARG TARGETPLATFORM
 # know still falls through to unicast DNS exactly as before. The grep fails the
 # build if the line is not what we expect (sed would silently no-op without a
 # hosts: line).
-RUN apt-get update -q && apt-get install -q -y --no-install-recommends \
+# Upgrade packages already present in the Debian base (notably OpenSSL, zstd,
+# and shadow); apt-get install alone only refreshes newly selected packages.
+# Fail the image build if the security repository cannot supply the patched
+# versions observed in Debian's trixie security advisories.
+RUN apt-get update -q && apt-get upgrade -q -y --no-install-recommends && \
+    apt-get install -q -y --no-install-recommends \
     adduser \
     ca-certificates \
     libasound2 \
@@ -257,6 +262,10 @@ RUN apt-get update -q && apt-get install -q -y --no-install-recommends \
     libnss-mdns \
     && sed -i -E 's/^hosts:[[:space:]].*$/hosts:          files mdns4_minimal dns/' /etc/nsswitch.conf \
     && grep -Eqx 'hosts:[[:space:]]+files mdns4_minimal dns' /etc/nsswitch.conf \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' ffmpeg)" ge '7:7.1.6-0+deb13u1' \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libssl3t64)" ge '3.5.10-1~deb13u1' \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libzstd1)" ge '1.5.7+dfsg-1+deb13u1' \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' passwd)" ge '1:4.17.4-2+deb13u1' \
     && rm -rf /var/lib/apt/lists/*
 
 # ONNX Runtime (used by all arches; arm64 relies on it exclusively). onnxruntime
